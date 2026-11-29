@@ -57,5 +57,6 @@ export declare function setLocale(locale?: string): void;
 export type { LayoutEngine, MeasureContext };
 export declare function setEngine(engine?: LayoutEngine): void;
 export declare function setMeasureContext(create?: () => MeasureContext): void;
+export declare function forgetMeasureContext(create: () => MeasureContext): number;
 export declare function setLayoutScale(scale?: number): void;
 //# sourceMappingURL=layout.d.ts.map

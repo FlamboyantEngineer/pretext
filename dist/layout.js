@@ -9,7 +9,7 @@
 // Based on Sebastian Markbage's text-layout research (github.com/chenglou/text-layout).
 import { clearWordSegmenter } from './line-breaks.js';
 import { analyzeText, KIND_BITS, SEGMENT_KINDS, } from './analysis.js';
-import { clearMeasurementCaches, getEngineProfile, getPreparationLanguage, readLetterSpacing, setContextFactory, setEngineOverride, setLayoutScaleValue, setLocaleLanguage, } from './measurement.js';
+import { clearMeasurementCaches, forgetContextFactory, getEngineProfile, getPreparationLanguage, readLetterSpacing, setContextFactory, setEngineOverride, setLayoutScaleValue, setLocaleLanguage, } from './measurement.js';
 import { measureAnalysis } from './prepare.js';
 import { countPreparedLines, normalizeMaxWidth, normalizePreparedLineStart, stepPreparedLineGeometryFromStart, walkPreparedLinesRaw, } from './line-break.js';
 import { buildLineTextFromRange } from './line-text.js';
@@ -185,10 +185,11 @@ export function setLocale(locale) {
 // An app that lays text out for one engine whatever runs it, such as a document paged by
 // Chrome's rules in every browser or in a server-side test, names it. Without an engine the
 // user agent decides again. Canvas widths still come from the browser that runs it. Prepared
-// handles don't keep the engine, so prepare again after a change.
+// handles don't keep the engine, so prepare again after a change. Naming the engine already
+// named changes nothing and keeps every width.
 export function setEngine(engine) {
-    setEngineOverride(engine);
-    clearCache();
+    if (setEngineOverride(engine))
+        clearCache();
 }
 // Sets how the Canvas 2D contexts that preparation measures through are made, for an app that
 // needs them made its way: Chrome's headless shell, for one, measures under hinting unless the
@@ -204,6 +205,15 @@ export function setEngine(engine) {
 // <html lang>.
 export function setMeasureContext(create) {
     setContextFactory(create);
+}
+// Forgets the widths measured through one context factory, in every language, with the contexts
+// it made, and keeps every other factory's. An app calls it when the factory's contexts start
+// measuring differently, such as when a font face it measures arrives, so that text is measured
+// again with the new faces, and when it stops using the factory, to release what it held. The
+// factory stays set if it is the current one: later text is measured through new contexts.
+// Returns how many factory and language states were forgotten, 0 when none was kept.
+export function forgetMeasureContext(create) {
+    return forgetContextFactory(create);
 }
 // Sets how many device pixels a CSS pixel of the laid-out text takes: the page's
 // devicePixelRatio, which browser zoom changes, times any CSS `zoom` on the text's element or

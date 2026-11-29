@@ -91,6 +91,7 @@ export type FontMeasurement = {
 export declare function getHyphenText(measurement: FontMeasurement): string;
 export declare function setLocaleLanguage(locale: string | undefined): void;
 export declare function getPreparationLanguage(profile: EngineProfile): string | null;
+export declare function forgetContextFactory(factory: () => MeasureContext): number;
 export declare function readLetterSpacing(letterSpacing: number | undefined, profile: EngineProfile): number;
 export declare function zeros(count: number): number[];
 export declare const noExtraSpacings: number[];
@@ -111,7 +112,7 @@ export declare function getEngineProfile(): EngineProfile;
 export declare function setLayoutScaleValue(scale: number): void;
 export declare function getLayoutUnits(): number;
 export declare function getFitLimit(maxWidth: number, profile: EngineProfile): number;
-export declare function setEngineOverride(engine: LayoutEngine | undefined): void;
+export declare function setEngineOverride(engine: LayoutEngine | undefined): boolean;
 export declare function parseFontSize(font: string): number;
 export declare function textMayContainEmoji(text: string): boolean;
 export declare function getEmojiCorrection(font: string, measurement: FontMeasurement): number;

@@ -5,8 +5,9 @@ let measureState = null;
 // The states kept for the context factories and languages preparation measured under, the most
 // recently used last, so that going back to one measures nothing again: two editors on a page, each
 // with its own contexts or language, take turns without clearing each other's widths. Past
-// KEPT_STATES the least recently used goes. setEngine() and clearCache() drop them all: their
-// generic families and letter-spaced shaping follow the engine.
+// KEPT_STATES the least recently used goes. forgetMeasureContext() drops one factory's.
+// clearCache() and setEngine() with another engine drop them all: their generic families and
+// letter-spaced shaping follow the engine.
 let keptStates = [];
 const KEPT_STATES = 8;
 let cachedEngineProfile = null;
@@ -26,8 +27,8 @@ const MAX_PREFIX_FIT_GRAPHEMES = 96;
 // `font-variant-ligatures: none` (2026-09-30).
 const LETTER_SPACED_SHAPING = '0.000001px';
 // The most segments the fonts' caches hold between them when a preparation starts
-// (getPreparationLanguage): past it they are all dropped, as clearCache() drops them, before
-// that preparation measures anything. A handle keeps its own widths, so nothing prepared
+// (getPreparationLanguage): past it the least recently used kept states are dropped before
+// that preparation measures anything, and its own state too only when it alone holds more. A handle keeps its own widths, so nothing prepared
 // changes; text prepared afterwards is measured again. Prose adds segments ever more slowly,
 // but ids, numbers and URLs never repeat, so without a bound the caches grow for as long as the
 // page lives. The bound is a safety net well above what a page uses, not a tuned size: the
@@ -187,8 +188,6 @@ export function getPreparationLanguage(profile) {
     // preparations (MAX_CACHED_SEGMENTS), and not where a font is looked up: a rich-inline
     // paragraph looks one up for each of its items, and caches dropped between two of them would
     // have one paragraph measured partly from the caches and partly anew.
-    if (keptSegments() > MAX_CACHED_SEGMENTS)
-        clearMeasurementCaches();
     let language = localeLanguage ?? null;
     // Under the app's contexts (setMeasureContext) the language is setLocale()'s alone, so
     // preparation reads nothing from the page.
@@ -197,7 +196,41 @@ export function getPreparationLanguage(profile) {
         if (typeof lang === 'string')
             language = lang;
     }
-    return language === '' && profile.laysOutUnderDefaultLocale ? getBlinkDefaultLocale() : language;
+    const resolved = language === '' && profile.laysOutUnderDefaultLocale ? getBlinkDefaultLocale() : language;
+    boundKeptSegments(resolved);
+    return resolved;
+}
+// Past MAX_CACHED_SEGMENTS the least recently used kept states go first, so that one large
+// document doesn't empty every other layout's widths. The state this preparation measures
+// under goes too only when it alone holds more than the bound.
+function boundKeptSegments(language) {
+    let segments = keptSegments();
+    if (segments <= MAX_CACHED_SEGMENTS)
+        return;
+    for (const state of [...keptStates]) {
+        if (segments <= MAX_CACHED_SEGMENTS)
+            return;
+        if (state.factory === contextFactory && state.language === language)
+            continue;
+        dropState(state);
+        segments -= state.segments;
+    }
+    if (segments > MAX_CACHED_SEGMENTS)
+        clearMeasurementCaches();
+}
+function dropState(state) {
+    keptStates.splice(keptStates.indexOf(state), 1);
+    if (measureState === state)
+        measureState = null;
+}
+// Drops the kept states of one context factory, in every language, with their contexts and
+// widths: the app's measurer changed what it measures (a font face arrived) or went away.
+// Other factories keep theirs. Returns how many states were dropped.
+export function forgetContextFactory(factory) {
+    const states = keptStates.filter((state) => state.factory === factory);
+    for (const state of states)
+        dropState(state);
+    return states.length;
 }
 // The most app units a Gecko length holds (nscoord_MAX, nsCoord.h:28).
 const MAX_APP_UNITS = (1 << 30) - 1;
@@ -585,11 +618,15 @@ export function getFitLimit(maxWidth, profile) {
 let engineOverride;
 // A new engine changes the profile and what the measurement state took from it (its generic
 // families and letter-spaced shaping), so both are built again.
+// Returns whether anything changed: naming the engine already named keeps every state.
 export function setEngineOverride(engine) {
+    if (engine !== undefined && engine === engineOverride)
+        return false;
     engineOverride = engine;
     cachedEngineProfile = null;
     measureState = null;
     keptStates = [];
+    return true;
 }
 function buildEngineProfile() {
     // A navigator can lack a userAgent, as React Native's does, where lib.dom's type says it is a
