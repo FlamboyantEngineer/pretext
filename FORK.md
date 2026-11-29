@@ -124,8 +124,7 @@ unkerned, 0.48 px wider than `123` alone at 16 px. Pretext's own contexts measur
 
 ### 1.0.0-fe.8
 
-Widths are cached per `setMeasureContext()` function and per `setLocale()` language (the four used last for each
-function), so two editors on one page that take turns with their own width sources or languages no longer empty each
-other's caches at every switch: 600 paragraphs laid out by two editors in turns take about what one editor takes, where
-they took 10 to 14 times as long. `setMeasureContext()` and `setLocale()` no longer call `clearCache()`, which still
-empties every cache (#14).
+Widths are kept for each context factory and language: `setMeasureContext()` and `setLocale()` no longer clear the
+caches, so two layouts that take turns with their own contexts or languages, such as two editors on one page, measure
+again only text they never measured. Up to eight factory and language pairs are kept, the least recently used going
+first; `clearCache()` drops them all with their contexts, and the segment bound counts all of them.

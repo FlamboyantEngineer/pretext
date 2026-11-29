@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `setMeasureContext()` and `setLocale()` no longer clear the caches. Widths are kept for each context factory and language, up to eight of them, the least recently used going first, so going back to one measures nothing it measured before: two layouts that take turns with their own contexts or languages, such as two editors on one page, no longer measure all their text again at each turn. `clearCache()` drops them all, with their contexts, and the 262,144-segment bound counts the segments of all of them.
+
 ### Added
 
 - `extraWidthEnd`, a field of a rich-inline item, gives the part of its `extraWidth` on its end side. In Chrome a line that ends inside a padded item now fits without that end edge, as Chrome fits a `box-decoration-break: clone` span's cloned end edge only where the span ends on the line, so such a line keeps the word Chrome keeps on it. Where a line takes only a padded item's opening, the Chrome and Safari profiles fit its start edge, the rest of its `extraWidth`, in place of half of it.
@@ -17,7 +21,6 @@
 
 ### Fixed
 
-- Two parts of a page that take turns with their own `setMeasureContext()` functions or `setLocale()` languages, such as two editors on one page, no longer empty each other's width caches at every switch: widths are kept per context function and per language (up to four languages for each), so laying out 600 paragraphs by turns in two editors with their own width sources takes about what one editor takes, where it took 10 to 14 times as long in Chrome. `setMeasureContext()` and `setLocale()` no longer call `clearCache()`; `clearCache()` still empties every cache, those of functions and languages not selected too.
 - Under `setMeasureContext()`, preparation and layout read nothing from the page: Canvas's emoji widths are taken as the app's contexts give them, where Pretext's own contexts check them against a span drawn in the page, and the language is `setLocale()`'s, not `<html lang>`.
 - In Chrome, a rich-inline line of several text items rounds each item's piece up to Chrome's layout unit, 1/64 of a device pixel, before the next item, as Chrome does, so a line within a few units of its width no longer keeps a word Chrome wraps. Such a paragraph's line and fragment widths are those rounded widths.
 - In Chrome under `white-space: pre-wrap`, a preserved space that starts a rich-inline item after other text kerns with the word after it, as a space inside an item does, so ` Yours` after a bold word no longer needs 0.2px more room than Chrome gives it at 12px Arial. Only a space that starts the paragraph or follows a line feed is shaped on its own.

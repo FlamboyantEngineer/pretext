@@ -373,9 +373,8 @@ export function clearCache(): void {
 // Sets the language later preparation breaks and measures under in place of
 // `<html lang>`, which a worker doesn't have; an empty one is a page's without a
 // language. Without a locale, preparation reads `<html lang>` again. Prepared
-// handles keep theirs (RESEARCH.md, Decisions Log, 2026-09-26). Widths are measured
-// and kept per language, so going back to a language finds its widths still cached
-// (RESEARCH.md, Decisions Log, 2026-11-29).
+// handles keep theirs (RESEARCH.md, Decisions Log, 2026-09-26). Widths are cached by
+// language, so going back to a language measures again only what it never measured.
 export function setLocale(locale?: string): void {
   setLocaleLanguage(locale)
 }
@@ -398,10 +397,10 @@ export function setEngine(engine?: LayoutEngine): void {
 // context's textRendering is 'geometricPrecision', so widths differ from machine to machine.
 // Each call of `create` must give a new context; preparation sets its font, letter spacing and
 // language. Without a function, Pretext makes its own again (an OffscreenCanvas, else a canvas
-// element). Widths are cached per function, as each measures its own way, so an app whose parts
-// take turns with two functions, such as two editors on one page, keeps both sets: pass the same
-// function again, not a new one, to find its widths. Prepared handles keep the widths they were
-// prepared with, so prepare again after a change. Under the app's contexts, preparation and layout read
+// element). Widths are cached by factory: later text is measured through the new contexts, and
+// going back to a factory (the same function) measures again only what it never measured, so two
+// editors with their own contexts can take turns. Prepared handles keep their widths, so prepare
+// again after a change. Under the app's contexts, preparation and layout read
 // nothing from the page: Canvas's emoji widths are taken as they are, where Pretext's own
 // contexts check them against a span drawn in the page, and the language is setLocale()'s, not
 // <html lang>.

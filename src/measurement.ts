@@ -397,11 +397,10 @@ export type BreakableFitMode = 'sum-graphemes' | 'segment-prefixes' | 'pair-cont
 // fonts under the context's language, the page's unless the context has a `lang` to
 // give it preparation's. Chrome keeps a resolved font while its font string is
 // unchanged, so the context, and every width measured through it, belong to the
-// language it was created under, and to the way its contexts are made: each language under
-// each way has a state of its own (getMeasureState).
+// language it was created under: all of it is replaced when that language changes.
 type MeasureState = {
+  factory: (() => MeasureContext) | undefined // The app's context factory it was made under, or undefined for Pretext's own
   language: string | null
-  cleared: number // The clearCache() it was last emptied for (clearedCaches)
   context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D // Once made, read through getContext() alone
   font: string // The font getContext() set the context to since a font was last looked up, or ''
   letterSpacing: string // The letterSpacing getContext() last set the context to
@@ -423,18 +422,14 @@ type MeasureState = {
   letterSpacedFonts: Map<string, FontMeasurement>
   segments: number // The segments the fonts' caches hold between them (MAX_CACHED_SEGMENTS)
 }
-// The states of each way of making contexts, setMeasureContext()'s factories and Pretext's own,
-// by language, the one used last at the end. Two apps' parts that take turns, such as two editors
-// on one page with their own factories or languages, each keep their widths: a state is dropped
-// only after MAX_LANGUAGE_STATES newer languages under its factory, or with the factory, which
-// the WeakMap doesn't keep alive (RESEARCH.md, Decisions Log, 2026-11-29).
-let appStates = new WeakMap<() => MeasureContext, Map<string | null, MeasureState>>()
-const ownStates = new Map<string | null, MeasureState>()
-// clearCache() empties every state, which a WeakMap can't list: a state is emptied when next used
-// if a clearCache() came since it was last emptied. It keeps its context, with the font and
-// shaping that context was left on.
-let clearedCaches = 0
-const MAX_LANGUAGE_STATES = 4
+let measureState: MeasureState | null = null
+// The states kept for the context factories and languages preparation measured under, the most
+// recently used last, so that going back to one measures nothing again: two editors on a page, each
+// with its own contexts or language, take turns without clearing each other's widths. Past
+// KEPT_STATES the least recently used goes. setEngine() and clearCache() drop them all: their
+// generic families and letter-spaced shaping follow the engine.
+let keptStates: MeasureState[] = []
+const KEPT_STATES = 8
 // What preparation keeps per font. It all goes together, when the caches clear or the
 // language changes.
 export type FontMeasurement = {
@@ -485,9 +480,9 @@ const MAX_PREFIX_FIT_GRAPHEMES = 96
 // `font-variant-ligatures: none` (2026-09-30).
 const LETTER_SPACED_SHAPING = '0.000001px'
 
-// The most segments the fonts' caches of one state (one way of making contexts under one
-// language) hold between them when a preparation starts (getPreparationLanguage): past it they
-// are all dropped before that preparation measures anything. A handle keeps its own widths, so nothing prepared
+// The most segments the fonts' caches hold between them when a preparation starts
+// (getPreparationLanguage): past it they are all dropped, as clearCache() drops them, before
+// that preparation measures anything. A handle keeps its own widths, so nothing prepared
 // changes; text prepared afterwards is measured again. Prose adds segments ever more slowly,
 // but ids, numbers and URLs never repeat, so without a bound the caches grow for as long as the
 // page lives. The bound is a safety net well above what a page uses, not a tuned size: the
@@ -649,6 +644,7 @@ export function getPreparationLanguage(profile: EngineProfile): string | null {
   // preparations (MAX_CACHED_SEGMENTS), and not where a font is looked up: a rich-inline
   // paragraph looks one up for each of its items, and caches dropped between two of them would
   // have one paragraph measured partly from the caches and partly anew.
+  if (keptSegments() > MAX_CACHED_SEGMENTS) clearMeasurementCaches()
   let language = localeLanguage ?? null
   // Under the app's contexts (setMeasureContext) the language is setLocale()'s alone, so
   // preparation reads nothing from the page.
@@ -656,10 +652,7 @@ export function getPreparationLanguage(profile: EngineProfile): string | null {
     const lang = (document.documentElement as HTMLElement | null | undefined)?.lang
     if (typeof lang === 'string') language = lang
   }
-  if (language === '' && profile.laysOutUnderDefaultLocale) language = getBlinkDefaultLocale()
-  const state = getStates()?.get(language)
-  if (state !== undefined && state.segments > MAX_CACHED_SEGMENTS) clearState(state)
-  return language
+  return language === '' && profile.laysOutUnderDefaultLocale ? getBlinkDefaultLocale() : language
 }
 
 // The most app units a Gecko length holds (nscoord_MAX, nsCoord.h:28).
@@ -1056,8 +1049,8 @@ let engineOverride: LayoutEngine | undefined
 export function setEngineOverride(engine: LayoutEngine | undefined): void {
   engineOverride = engine
   cachedEngineProfile = null
-  ownStates.clear()
-  appStates = new WeakMap()
+  measureState = null
+  keptStates = []
 }
 
 function buildEngineProfile(): EngineProfile {
@@ -1437,10 +1430,11 @@ function measureFitAdvances(
 // here: text that is all in the font's caches measures nothing (getContext).
 export function getFontMeasurement(font: string, language: string | null, letterSpaced: boolean): FontMeasurement {
   // Measuring starts here, for a text and for each item of a rich-inline paragraph, with the
-  // language the preparation resolved. After that language changes, start again with a new
-  // context and empty caches; clearing the caches alone would re-measure with fonts resolved
-  // under the old language.
-  const state = getMeasureState(language)
+  // language the preparation resolved. Each language and context factory has a state of its own,
+  // with its own context and caches: the fonts a state resolved under one language can't serve
+  // another, and the widths one factory's contexts measured aren't another's (takeMeasureState).
+  if (measureState === null || measureState.language !== language || measureState.factory !== contextFactory) measureState = takeMeasureState(language)
+  const state = measureState
   const shaped = letterSpaced && state.shapesLetterSpaced
   const fonts = shaped ? state.letterSpacedFonts : state.fonts
   // The first measurement after a lookup sets the font again, the same string too: Firefox's
@@ -1499,34 +1493,27 @@ export type MeasureContext = CanvasRenderingContext2D | OffscreenCanvasRendering
 let contextFactory: (() => MeasureContext) | undefined
 
 // The app's way to make the contexts preparation measures through, or none for Pretext's own.
-// What was measured through each way stays with it, for when the app selects that way again.
+// What was measured through another factory's contexts is kept with it (keptStates).
 export function setContextFactory(factory: (() => MeasureContext) | undefined): void {
   contextFactory = factory
+  measureState = null
 }
 
-// The state of the selected way of making contexts under a language, made on first use and
-// emptied first where a clearCache() came since it was last used.
-function getMeasureState(language: string | null): MeasureState {
-  let states = getStates()
-  if (states === undefined) appStates.set(contextFactory!, states = new Map())
-  let state = states.get(language)
-  if (state === undefined) {
-    state = createMeasureState(language)
-    if (states.size >= MAX_LANGUAGE_STATES) states.delete(states.keys().next().value!)
-  } else {
-    if (state.cleared !== clearedCaches) clearState(state)
-    // The state used last goes to the end, so the one dropped is the least recently used.
-    states.delete(language)
-  }
-  states.set(language, state)
+// The kept state of the current factory and the language, made if none is kept, as the most recently used.
+function takeMeasureState(language: string | null): MeasureState {
+  const index = keptStates.findIndex((state) => state.factory === contextFactory && state.language === language)
+  const state = index === -1 ? createMeasureState(language) : keptStates.splice(index, 1)[0]!
+  keptStates.push(state)
+  if (keptStates.length > KEPT_STATES) keptStates.shift()
   return state
 }
 
-// The selected way's states, or undefined for an app factory not used yet.
-function getStates(): Map<string | null, MeasureState> | undefined {
-  return contextFactory === undefined ? ownStates : appStates.get(contextFactory)
+// The segments the kept states' fonts hold between them.
+function keptSegments(): number {
+  let segments = 0
+  for (const state of keptStates) segments += state.segments
+  return segments
 }
-
 
 // Whether preparation measures through the app's contexts (setMeasureContext).
 export function usesAppContexts(): boolean {
@@ -1549,8 +1536,8 @@ function createMeasureState(language: string | null): MeasureState {
   const profile = getEngineProfile()
   const takesLetterSpacing = typeof context.letterSpacing === 'string'
   return {
+    factory: contextFactory,
     language,
-    cleared: clearedCaches,
     context,
     font: '',
     letterSpacing: '0px',
@@ -1565,13 +1552,8 @@ function createMeasureState(language: string | null): MeasureState {
   }
 }
 
+// Drops every kept state, with its contexts: what is prepared afterwards is measured through new ones.
 export function clearMeasurementCaches(): void {
-  clearedCaches++
-}
-
-function clearState(state: MeasureState): void {
-  state.fonts.clear()
-  state.letterSpacedFonts.clear()
-  state.segments = 0
-  state.cleared = clearedCaches
+  keptStates = []
+  measureState = null
 }

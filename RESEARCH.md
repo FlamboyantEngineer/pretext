@@ -6491,13 +6491,3 @@ decisions for the maintainer.
   Chromium profile. In 12px Arial, `Yours waffle few `, bold `café`, ` few Wavy `, bold `weather` and ` re-entry
   rainfall` are 301.0137px by Canvas and 301.0625px on Chrome 154's line, so Chrome wraps `rainfall` in a 301px box and
   now the profile does too.
-- **2026-11-29 (fork): widths are cached per context function and per language.** `setMeasureContext()` and
-  `setLocale()` used to empty every cache, so two parts of a page that take turns with their own function or language,
-  as two editors on one page do, measured all their text again at each switch. Each function (in a `WeakMap`, so a
-  dropped function takes its widths with it) and Pretext's own contexts now keep a measurement state per language, the
-  four used last; `clearCache()` empties them all, the ones not selected when next used, and keeps their contexts, as
-  it did. A function is a width source by identity: a new function starts with no widths. Each state has its own
-  `MAX_CACHED_SEGMENTS`, so the bound grows with the sources and languages a page keeps. Chromium 158, 600 mixed-script
-  paragraphs laid out by two editors in turns (`scripts/fork-turns/check.mjs`): two sources 914 ms a pass before, 78 ms
-  after, against 69 ms for one editor's source, every line the same. Reopens if an app needs widths shared between two
-  functions that measure alike.
