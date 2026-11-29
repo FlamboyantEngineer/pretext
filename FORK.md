@@ -22,7 +22,9 @@ A version is upstream's last release plus `-fe.<n>`, counting the fork's release
 ## Checks
 
 `.github/workflows/fork-check.yml` runs `bun test --parallel`, `bun run check` and `bun run package-smoke-test` on every
-pull request and on `main`. Upstream's demo-site workflow (`pages.yml`) runs only in upstream's repository.
+pull request and on `main`, and, on Linux and macOS, `scripts/fork-turns/check.ts` in Playwright's Chromium, Firefox and
+WebKit: two width sources and two languages used by turns, as two editors on one page use them, must break every line
+as `main` does and take near one source's time. Upstream's demo-site workflow (`pages.yml`) runs only in upstream's repository.
 
 ## Installing a release
 
@@ -119,3 +121,11 @@ Under `setMeasureContext()`, a text segment that starts with digits, punctuation
 measured in the script run of the letters around it, as Chrome shapes it: after (or, at the text's start, before) the
 nearest letter, less that letter's width. In a font without Hebrew positioning, Chrome draws the digits of `שלום 123`
 unkerned, 0.48 px wider than `123` alone at 16 px. Pretext's own contexts measure the segment alone, as before.
+
+### 1.0.0-fe.8
+
+Widths are cached per `setMeasureContext()` function and per `setLocale()` language (the four used last for each
+function), so two editors on one page that take turns with their own width sources or languages no longer empty each
+other's caches at every switch: 600 paragraphs laid out by two editors in turns take about what one editor takes, where
+they took 10 to 14 times as long. `setMeasureContext()` and `setLocale()` no longer call `clearCache()`, which still
+empties every cache (#13).
