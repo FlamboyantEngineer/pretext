@@ -1489,6 +1489,33 @@ describe('measurement invariants', () => {
     clearCache()
   })
 
+  test('past the segment bound, other factories\' kept widths go before the current one\'s', async () => {
+    const { setMeasureContext } = await import('./layout.ts')
+    clearCache()
+    const small = () => new OffscreenCanvas(1, 1).getContext('2d')!
+    try {
+      setMeasureContext(small)
+      prepare('kept by the app\'s contexts', FONT)
+      // Pretext's own contexts take a document past the bound alone.
+      setMeasureContext()
+      let text = ''
+      for (let i = 0; i < 262_144; i++) text += `w${i.toString(36)} `
+      prepareRichInline([{ text, font: FONT }])
+      // The next preparation, under the app's contexts, drops the large state and keeps its own widths.
+      setMeasureContext(small)
+      let count = canvasMeasurementCount
+      prepare('kept by the app\'s contexts', FONT)
+      expect(canvasMeasurementCount).toBe(count)
+      setMeasureContext()
+      count = canvasMeasurementCount
+      prepare(text.slice(0, 40), FONT)
+      expect(canvasMeasurementCount).toBeGreaterThan(count)
+    } finally {
+      setMeasureContext()
+      clearCache()
+    }
+  })
+
   test('breakable fit cache distinguishes fit modes', () => {
     const measurement = getFontMeasurement('16px Fit Mode Test', null, false)
     const metrics: SegmentMetrics = { width: 80, emojiCount: -1, fit: null, spaceKerning: null, extraSpacings: null }
@@ -2515,6 +2542,73 @@ describe('prepare invariants', () => {
       expect(two.counter.made).toBe(made[1]! + 1)
     } finally {
       setMeasureContext()
+    }
+  })
+
+  test('forgetMeasureContext() forgets one factory\'s widths in every language and keeps every other factory\'s', async () => {
+    const { forgetMeasureContext, setMeasureContext } = await import('./layout.ts')
+    const counted = () => {
+      const counter = { calls: 0, made: 0 }
+      const create = (): OffscreenCanvasRenderingContext2D => {
+        const context = new OffscreenCanvas(1, 1).getContext('2d')!
+        const measure = context.measureText.bind(context)
+        context.measureText = (text: string) => {
+          counter.calls++
+          return measure(text)
+        }
+        counter.made++
+        return context
+      }
+      return { counter, create }
+    }
+    const one = counted()
+    const two = counted()
+    const text = 'One editor took a new face and the other did not'
+    const measureUnder = (create: () => OffscreenCanvasRenderingContext2D, locale: string | undefined) => {
+      setMeasureContext(create)
+      setLocale(locale)
+      prepare(text, FONT)
+    }
+    try {
+      measureUnder(one.create, undefined)
+      measureUnder(one.create, 'fr')
+      measureUnder(two.create, undefined)
+      const before = { one: { ...one.counter }, two: { ...two.counter } }
+      // The current factory is the other one: forgetting the first leaves the second's widths.
+      expect(forgetMeasureContext(one.create)).toBe(2)
+      expect(forgetMeasureContext(one.create)).toBe(0)
+      measureUnder(two.create, undefined)
+      expect(two.counter).toEqual(before.two)
+      measureUnder(one.create, undefined)
+      measureUnder(one.create, 'fr')
+      expect(one.counter.made).toBe(before.one.made + 2)
+      expect(one.counter.calls).toBeGreaterThan(before.one.calls)
+      // Forgetting the current factory measures its next text through a new context.
+      const made = one.counter.made
+      expect(forgetMeasureContext(one.create)).toBe(2)
+      prepare(text, FONT)
+      expect(one.counter.made).toBe(made + 1)
+    } finally {
+      setMeasureContext()
+      setLocale(undefined)
+    }
+  })
+
+  test('setEngine() with the engine already named keeps every kept width', async () => {
+    const { setEngine } = await import('./layout.ts')
+    try {
+      setEngine('blink')
+      prepare('Named again before each layout', FONT)
+      const count = canvasMeasurementCount
+      setEngine('blink')
+      prepare('Named again before each layout', FONT)
+      expect(canvasMeasurementCount).toBe(count)
+      // Another engine measures again.
+      setEngine('gecko')
+      prepare('Named again before each layout', FONT)
+      expect(canvasMeasurementCount).toBeGreaterThan(count)
+    } finally {
+      setEngine()
     }
   })
 
