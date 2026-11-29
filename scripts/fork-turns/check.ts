@@ -8,8 +8,10 @@
 // It needs Playwright and the browsers it names (`bun add --no-save playwright`, then
 // `bunx playwright install`); CHROMIUM_PATH names another Chromium. A pass lays out every paragraph
 // once for each of two editors, in turns; the first pass measures, the later ones find their widths
-// cached. It fails where a line differs, or where a later pass with two sources or two languages
-// takes more than twice the time of one source, plus 5 ms, in the candidate.
+// cached. It fails where a line differs, or where the candidate's width sources are asked to measure
+// anything in a later pass with two sources or two languages, or more in its first pass than twice
+// what one source measures: counts, not times, which a shared runner makes too noisy to gate on. Times
+// are printed.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -101,9 +103,12 @@ for (const name of browsers) {
       }
       rows.push({ engine, way, base: timesOf(baseline), candidate: timesOf(candidate) })
     }
-    const later = (way: string): number => median(candidate.times[way]!.slice(1))
+    const one = candidate.calls['one']![0]!
     for (const way of ['sources', 'languages']) {
-      if (later(way) > 2 * later('one') + 5) failures.push(`${name} ${engine} ${way}: ${later(way).toFixed(1)} ms a later pass, against ${later('one').toFixed(1)} ms with one source`)
+      const [first = 0, ...later] = candidate.calls[way]!
+      const again = later.reduce((sum, count) => sum + count, 0)
+      if (again > 0) failures.push(`${name} ${engine} ${way}: ${again} texts measured again in later passes`)
+      if (first > 2 * one) failures.push(`${name} ${engine} ${way}: ${first} texts measured in the first pass, against ${one} with one source`)
     }
   }
   const version = browser.version()

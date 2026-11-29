@@ -4,7 +4,7 @@
 type Pretext = typeof import('../../src/layout.ts')
 type Way = { start: (pretext: Pretext) => void, select: (pretext: Pretext, editor: number) => void }
 export type TurnsOptions = { url: string, engine: 'blink' | 'gecko' | 'webkit' | 'native', count: number, passes: number, width: number }
-export type TurnsResult = { times: Record<string, number[]>, lines: Record<string, string[]> }
+export type TurnsResult = { times: Record<string, number[]>, calls: Record<string, number[]>, lines: Record<string, string[]> }
 
 // Words of several scripts, with numbers, emoji, soft hyphens and a URL, so the caches hold what an
 // editor's paragraphs hold.
@@ -29,11 +29,19 @@ function corpus(count: number, seed: number): string[] {
   return paragraphs
 }
 
-// A width source as an editor makes one: a Canvas measuring unhinted.
+// The texts the width sources were asked to measure, which only a cache Pretext lost makes it ask again.
+let calls = 0
+
+// A width source as an editor makes one: a Canvas measuring unhinted, counting what it measures.
 function unhinted(): OffscreenCanvasRenderingContext2D {
   const context = new OffscreenCanvas(1, 1).getContext('2d')
   if (context === null) throw new Error('no 2D context')
   context.textRendering = 'geometricPrecision'
+  const measure = context.measureText.bind(context)
+  context.measureText = (text: string) => {
+    calls++
+    return measure(text)
+  }
   return context
 }
 
@@ -57,14 +65,16 @@ async function runTurns({ url, engine, count, passes, width }: TurnsOptions): Pr
   const fonts = ['16px serif', '16px sans-serif']
   const lay = (text: string, font: string): string =>
     pretext.layoutWithLines(pretext.prepareWithSegments(text, font), width, 20).lines.map(line => line.text).join('\n')
-  const result: TurnsResult = { times: {}, lines: {} }
+  const result: TurnsResult = { times: {}, calls: {}, lines: {} }
   pretext.setEngine(engine === 'native' ? undefined : engine)
   for (const [name, way] of Object.entries(WAYS)) {
     pretext.clearCache()
     way.start(pretext)
     const times: number[] = []
+    const counts: number[] = []
     for (let pass = 0; pass < passes; pass++) {
       const lines: string[] = []
+      calls = 0
       const start = performance.now()
       for (let i = 0; i < paragraphs.length; i++) {
         for (let editor = 0; editor < 2; editor++) {
@@ -73,9 +83,11 @@ async function runTurns({ url, engine, count, passes, width }: TurnsOptions): Pr
         }
       }
       times.push(performance.now() - start)
+      counts.push(calls)
       result.lines[name] ??= lines
     }
     result.times[name] = times
+    result.calls[name] = counts
   }
   pretext.setMeasureContext()
   pretext.setLocale()
