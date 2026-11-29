@@ -4,10 +4,13 @@
 
 ### Changed
 
+- `setEngine(engine)` with the engine already named changes nothing and keeps every kept width, where it cleared them all, so an app may name its engine defensively before each layout.
+- Past the 262,144-segment bound, the least recently used context factories and languages are dropped first, and the one a preparation measures under only when it alone holds more than the bound, so one large document no longer empties every other layout's widths.
 - `setMeasureContext()` and `setLocale()` no longer clear the caches. Widths are kept for each context factory and language, up to eight of them, the least recently used going first, so going back to one measures nothing it measured before: two layouts that take turns with their own contexts or languages, such as two editors on one page, no longer measure all their text again at each turn. `clearCache()` drops them all, with their contexts, and the 262,144-segment bound counts the segments of all of them.
 
 ### Added
 
+- `forgetMeasureContext(create)` forgets one context factory's widths and contexts in every language and keeps every other factory's: for a factory whose measurer took a new font face, or one the app no longer uses.
 - `extraWidthEnd`, a field of a rich-inline item, gives the part of its `extraWidth` on its end side. In Chrome a line that ends inside a padded item now fits without that end edge, as Chrome fits a `box-decoration-break: clone` span's cloned end edge only where the span ends on the line, so such a line keeps the word Chrome keeps on it. Where a line takes only a padded item's opening, the Chrome and Safari profiles fit its start edge, the rest of its `extraWidth`, in place of half of it.
 - `setMeasureContext(create?)` measures text through the Canvas 2D contexts an app makes, such as ones under `textRendering = 'geometricPrecision'`, which Chrome's headless shell needs to measure without hinting; `setMeasureContext()` goes back to Pretext's own.
 - `accurateLineEnds`, an option of `prepare()`, `prepareWithSegments()` and `prepareRichInline()` and a field of a rich-inline item, says that Chrome needs a line's exact end there: under a `text-align` other than start, or for an item with a text decoration or a background.

@@ -130,3 +130,17 @@ Widths are kept for each context factory and language: `setMeasureContext()` and
 caches, so two layouts that take turns with their own contexts or languages, such as two editors on one page, measure
 again only text they never measured. Up to eight factory and language pairs are kept, the least recently used going
 first; `clearCache()` drops them all with their contexts, and the segment bound counts all of them.
+
+### 1.0.0-fe.9
+
+Release commit: recorded once released.
+
+An app's kept widths survive what used to clear them, and it can forget one width source:
+
+- `setEngine(engine)` with the engine already named changes nothing, where it dropped every kept width, so an app may
+  name its engine before each layout.
+- `forgetMeasureContext(create)` forgets the widths and contexts of one context factory in every language and keeps
+  every other factory's: for a measurer that took a new font face, or one the app no longer uses. It returns how many
+  states it forgot.
+- Past the segment bound, the least recently used factories and languages go first, and the one a preparation
+  measures under only when it alone holds more than the bound.
