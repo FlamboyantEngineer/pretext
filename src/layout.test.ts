@@ -300,8 +300,8 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  // Retargeting the locale also clears the shared caches.
   setLocale(undefined)
+  clearCache()
   // The fake canvas's widths aren't Blink's, so its rich lines add them as they are, but where a
   // test turns the rounding of each item's piece on (roundsItemPieces).
   getEngineProfile().roundsItemPieces = false
@@ -2459,11 +2459,89 @@ describe('prepare invariants', () => {
       expect(layout(prepare('Wave kana \u30ab\u30bf', FONT), 60, 20).lineCount).toBe(before)
       expect(made.length).toBeGreaterThan(0)
       expect(made.every(context => context.textRendering === 'geometricPrecision')).toBe(true)
-      // The contexts and what was measured through them go with the next change.
+      // Later text is measured through Pretext's own contexts again.
       const count = made.length
       setMeasureContext()
       prepare('Wave', FONT)
       expect(made.length).toBe(count)
+    } finally {
+      setMeasureContext()
+    }
+  })
+
+  test('two context factories and languages taking turns keep their own widths, so going back to one measures nothing again', async () => {
+    const { setMeasureContext } = await import('./layout.ts')
+    // Two width sources, as two editors on one page with their own measurers, each counting what it measures.
+    const counted = (scale: number) => {
+      const counter = { calls: 0, made: 0 }
+      const create = (): OffscreenCanvasRenderingContext2D => {
+        const context = new OffscreenCanvas(1, 1).getContext('2d')!
+        const measure = context.measureText.bind(context)
+        context.measureText = (text: string) => {
+          counter.calls++
+          return { width: measure(text).width * scale } as TextMetrics
+        }
+        counter.made++
+        return context
+      }
+      return { counter, create }
+    }
+    const one = counted(1)
+    const two = counted(1.5)
+    const text = 'Two editors take turns laying out their pages'
+    const width = () => measureNaturalWidth(prepareWithSegments(text, FONT))
+    try {
+      setMeasureContext(one.create)
+      const first = width()
+      setMeasureContext(two.create)
+      setLocale('fr')
+      const second = width()
+      expect(second).toBeCloseTo(first * 1.5, 6)
+      const calls = [one.counter.calls, two.counter.calls]
+      const made = [one.counter.made, two.counter.made]
+      for (let turn = 0; turn < 10; turn++) {
+        setMeasureContext(one.create)
+        setLocale(undefined)
+        expect(width()).toBe(first)
+        setMeasureContext(two.create)
+        setLocale('fr')
+        expect(width()).toBe(second)
+      }
+      expect({ calls: [one.counter.calls, two.counter.calls], made: [one.counter.made, two.counter.made] }).toEqual({ calls, made })
+      // clearCache() drops what both measured.
+      clearCache()
+      expect(width()).toBe(second)
+      expect(two.counter.calls).toBeGreaterThan(calls[1]!)
+      expect(two.counter.made).toBe(made[1]! + 1)
+    } finally {
+      setMeasureContext()
+    }
+  })
+
+  test('the widths of at most eight context factories and languages are kept, the least recently used going first', async () => {
+    const { setMeasureContext } = await import('./layout.ts')
+    let made = 0
+    const factories = Array.from({ length: 9 }, () => () => {
+      made++
+      return new OffscreenCanvas(1, 1).getContext('2d')!
+    })
+    try {
+      for (const factory of factories.slice(0, 8)) {
+        setMeasureContext(factory)
+        prepare('Kept', FONT)
+      }
+      // Using the first again keeps it past the ninth, which drops the second.
+      setMeasureContext(factories[0])
+      prepare('Kept', FONT)
+      setMeasureContext(factories[8])
+      prepare('Kept', FONT)
+      expect(made).toBe(9)
+      setMeasureContext(factories[0])
+      prepare('Kept', FONT)
+      expect(made).toBe(9)
+      setMeasureContext(factories[1])
+      prepare('Kept', FONT)
+      expect(made).toBe(10)
     } finally {
       setMeasureContext()
     }
@@ -3095,14 +3173,17 @@ describe('prepare invariants', () => {
       setLocale('')
       prepare(text, FONT)
       expect(contexts.at(-1)!.lang).toBe(new Intl.DateTimeFormat().resolvedOptions().locale)
-      // Without a locale, preparation reads <html lang> again.
+      // Without a locale, preparation reads <html lang> again. A language measured before keeps
+      // its context and widths, so going back to it makes no context.
       Reflect.set(globalThis, 'document', { documentElement: { lang: 'zh' } })
       setLocale()
+      const made = contexts.length
       expect(prepareWithSegments(text, FONT).segments).toEqual(zh)
-      expect(contexts.at(-1)!.lang).toBe('zh')
       // A locale takes the place of <html lang> on a page too.
       setLocale('ja')
-      expect({ segments: prepareWithSegments(text, FONT).segments, lang: contexts.at(-1)!.lang }).toEqual({ segments: root.segments, lang: 'ja' })
+      const again = prepareWithSegments(text, FONT)
+      expect({ segments: again.segments, made: contexts.length }).toEqual({ segments: root.segments, made })
+      expect(measureNaturalWidth(again)).toBeCloseTo(width * 0.75, 10)
       expect(measureNaturalWidth(root)).toBe(width)
     } finally {
       setLocale()
@@ -3231,6 +3312,8 @@ describe('prepare invariants', () => {
       ] as const) {
         for (const [system, families, expected] of [['macOS', macos, onMacOS], ['iOS', [], onIOS ?? onMacOS]] as const) {
           installed = families
+          // Another machine's families: drop the contexts that asked about the last one's.
+          clearCache()
           // A new language makes a new context, which asks again which families it has.
           root.lang = ''
           prepare('あ', font)
@@ -7547,16 +7630,17 @@ test('the Chromium profile measures a page without a language under Intl\'s defa
     globalThis.document = { documentElement: { get lang() { return lang } } }
     const { prepare } = await import(${JSON.stringify(layoutUrl)})
     const rows = {}
-    for (const language of ['', 'en', '']) {
+    // Going back to a language measures nothing again: its widths are kept.
+    for (const [row, language] of [['', ''], ['en', 'en'], ['again', '']]) {
       lang = language
       langs.length = 0
       prepare('中文 text', '16px Test')
-      rows[language] = [...new Set(langs)]
+      rows[row] = [...new Set(langs)]
     }
     console.log(JSON.stringify({ rows, intl: new Intl.DateTimeFormat().resolvedOptions().locale }))
   `
   const { rows, intl } = JSON.parse(runInChild(script)) as { rows: Record<string, string[]>; intl: string }
-  expect(rows).toEqual({ '': [intl], en: ['en'] })
+  expect(rows).toEqual({ '': [intl], en: ['en'], again: [] })
 })
 
 test('letter-spaced text is measured as each engine\'s Canvas shapes it', () => {
@@ -8310,6 +8394,7 @@ test('a width is measured under its own font, shaping and language, whatever was
     ]
 
     // Another language makes another context, which starts with neither the font nor the shaping.
+    // Going back to a language takes its context again, with its widths.
     const made = contexts
     rows.language = [width('fig', '16px Language', 1)]
     root.lang = 'ja'
@@ -8317,7 +8402,7 @@ test('a width is measured under its own font, shaping and language, whatever was
     root.lang = 'en'
     rows.language.push(width('fig', '16px Language'), contexts - made)
 
-    // clearCache() keeps the context, with the font and the shaping it was left on.
+    // clearCache() drops the contexts: each measures through a new one, which starts with neither the font nor the shaping.
     const kept = contexts
     rows.cleared = [width('fin', '16px Cleared', 2)]
     clearCache()
@@ -8362,8 +8447,9 @@ test('a width is measured under its own font, shaping and language, whatever was
     console.log(JSON.stringify(rows))
   `))
   // `fin` under letter spacing is 24px and its three spacings where the context drops the
-  // ligature, and 21px and them in the WebKit profile, which measures with it. Two contexts
-  // are made for the two language changes and none for the four clearCache() calls. Only the
+  // ligature, and 21px and them in the WebKit profile, which measures with it. One context is
+  // made for the new language, none for going back to the first, and one after each of the four
+  // clearCache() calls. Only the
   // Chromium profile asks for kerning with the space and for halts. Only the Gecko profile
   // asks for ligatures: a line that cuts \`fi\` has the ligature's 97px on its \`f\`, and the
   // others the letter's 50px.
@@ -8371,8 +8457,8 @@ test('a width is measured under its own font, shaping and language, whatever was
     fonts: [52, 56],
     again: 0,
     spacing: [21 + fin + 21, 21 + fin, fin + 21],
-    language: [fin - 3, (fin - 6) * 0.75 + 3, 15.75, 21, 2],
-    cleared: [fin, 21, fin, 20, 16, 0],
+    language: [fin - 3, (fin - 6) * 0.75 + 3, 15.75, 21, 1],
+    cleared: [fin, 21, fin, 20, 16, 4],
     added: [32, 16, 32, 16],
     emoji: 40,
     kerning: [kerned, kerned],
