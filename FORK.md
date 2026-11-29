@@ -133,7 +133,7 @@ first; `clearCache()` drops them all with their contexts, and the segment bound 
 
 ### 1.0.0-fe.9
 
-Release commit: recorded once released.
+Release commit: `e2f791032092661a6dbc5820754d209061899edc`.
 
 An app's kept widths survive what used to clear them, and it can forget one width source:
 
