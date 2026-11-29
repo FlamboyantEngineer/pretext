@@ -22,7 +22,9 @@ A version is upstream's last release plus `-fe.<n>`, counting the fork's release
 ## Checks
 
 `.github/workflows/fork-check.yml` runs `bun test --parallel`, `bun run check` and `bun run package-smoke-test` on every
-pull request and on `main`. Upstream's demo-site workflow (`pages.yml`) runs only in upstream's repository.
+pull request and on `main`, and, on Linux and macOS, `scripts/fork-turns/check.ts` in Playwright's Chromium, Firefox and
+WebKit: two width sources and two languages used by turns, as two editors on one page use them, must break every line
+as `main` does and measure no text twice, which fe.7 did 87,624 times in three passes of 200 paragraphs. Upstream's demo-site workflow (`pages.yml`) runs only in upstream's repository.
 
 ## Installing a release
 
