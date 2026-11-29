@@ -122,6 +122,8 @@ unkerned, 0.48 px wider than `123` alone at 16 px. Pretext's own contexts measur
 
 ### 1.0.0-fe.8
 
+Release commit: `9f55090b266454936e838fbd372b01275469b599`.
+
 Widths are kept for each context factory and language: `setMeasureContext()` and `setLocale()` no longer clear the
 caches, so two layouts that take turns with their own contexts or languages, such as two editors on one page, measure
 again only text they never measured. Up to eight factory and language pairs are kept, the least recently used going
