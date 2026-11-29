@@ -128,4 +128,4 @@ Widths are cached per `setMeasureContext()` function and per `setLocale()` langu
 function), so two editors on one page that take turns with their own width sources or languages no longer empty each
 other's caches at every switch: 600 paragraphs laid out by two editors in turns take about what one editor takes, where
 they took 10 to 14 times as long. `setMeasureContext()` and `setLocale()` no longer call `clearCache()`, which still
-empties every cache (#13).
+empties every cache (#14).
