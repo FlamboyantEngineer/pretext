@@ -49,7 +49,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/playwright" --no-save playwright@1.65.1
           echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
-      - run: bun scripts/fork-turns/check.ts --base 1dfc495 --browsers chromium,firefox,webkit --json turns.json
+      - run: bun scripts/fork-turns/check.ts --base origin/main --browsers chromium,firefox,webkit --json turns.json
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
