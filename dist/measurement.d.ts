@@ -56,6 +56,7 @@ export type EngineProfile = {
 };
 export type BreakableFitMode = 'sum-graphemes' | 'segment-prefixes' | 'pair-context' | 'reshaped-lines';
 type MeasureState = {
+    factory: (() => MeasureContext) | undefined;
     language: string | null;
     context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
     font: string;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `setMeasureContext()` and `setLocale()` no longer clear the caches. Widths are kept for each context factory and language, up to eight of them, the least recently used going first, so going back to one measures nothing it measured before: two layouts that take turns with their own contexts or languages, such as two editors on one page, no longer measure all their text again at each turn. `clearCache()` drops them all, with their contexts, and the 262,144-segment bound counts the segments of all of them.
+
 ### Added
 
 - `extraWidthEnd`, a field of a rich-inline item, gives the part of its `extraWidth` on its end side. In Chrome a line that ends inside a padded item now fits without that end edge, as Chrome fits a `box-decoration-break: clone` span's cloned end edge only where the span ends on the line, so such a line keeps the word Chrome keeps on it. Where a line takes only a padded item's opening, the Chrome and Safari profiles fit its start edge, the rest of its `extraWidth`, in place of half of it.

@@ -175,10 +175,10 @@ export function clearCache() {
 // Sets the language later preparation breaks and measures under in place of
 // `<html lang>`, which a worker doesn't have; an empty one is a page's without a
 // language. Without a locale, preparation reads `<html lang>` again. Prepared
-// handles keep theirs (RESEARCH.md, Decisions Log, 2026-09-26).
+// handles keep theirs (RESEARCH.md, Decisions Log, 2026-09-26). Widths are cached by
+// language, so going back to a language measures again only what it never measured.
 export function setLocale(locale) {
     setLocaleLanguage(locale);
-    clearCache();
 }
 // Sets the layout engine whose rules later preparation and layout follow, in place of the
 // one the user agent names: 'blink' (Chrome, Edge), 'webkit' (Safari) or 'gecko' (Firefox).
@@ -195,14 +195,15 @@ export function setEngine(engine) {
 // context's textRendering is 'geometricPrecision', so widths differ from machine to machine.
 // Each call of `create` must give a new context; preparation sets its font, letter spacing and
 // language. Without a function, Pretext makes its own again (an OffscreenCanvas, else a canvas
-// element). The caches go, since they hold widths measured the old way; prepared handles keep
-// theirs, so prepare again after a change. Under the app's contexts, preparation and layout read
+// element). Widths are cached by factory: later text is measured through the new contexts, and
+// going back to a factory (the same function) measures again only what it never measured, so two
+// editors with their own contexts can take turns. Prepared handles keep their widths, so prepare
+// again after a change. Under the app's contexts, preparation and layout read
 // nothing from the page: Canvas's emoji widths are taken as they are, where Pretext's own
 // contexts check them against a span drawn in the page, and the language is setLocale()'s, not
 // <html lang>.
 export function setMeasureContext(create) {
     setContextFactory(create);
-    clearCache();
 }
 // Sets how many device pixels a CSS pixel of the laid-out text takes: the page's
 // devicePixelRatio, which browser zoom changes, times any CSS `zoom` on the text's element or
