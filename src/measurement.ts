@@ -401,14 +401,14 @@ export type BreakableFitMode = 'sum-graphemes' | 'segment-prefixes' | 'pair-cont
 type MeasureState = {
   factory: (() => MeasureContext) | undefined // The app's context factory it was made under, or undefined for Pretext's own
   language: string | null
-  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D // Once made, read through getContext() alone
+  context: MeasureContext // Once made, read through getContext() alone
   font: string // The font getContext() set the context to since a font was last looked up, or ''
   letterSpacing: string // The letterSpacing getContext() last set the context to
   // A second context, under text-rendering: optimizeLegibility (or the geometricPrecision of an
   // app's context), where Canvas shapes a string
   // whole, and the Canvas font it is set to: made for the first font asked about its kana
   // (getFontKanaKerning).
-  wholeRunContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null
+  wholeRunContext: MeasureContext | null
   wholeRunFont: string
   genericFamilies: string[] | null // The families the language gives the generic keywords, or null
   takesLetterSpacing: boolean // As Chrome's and Firefox's contexts do, as a string of CSS px
@@ -519,7 +519,7 @@ const familyRe = /(?:"[^"]*"|'[^']*'|[^,])+/g
 // and iOS's families (scripts/generate-webkit-generic-families.ts): where they differ,
 // the context takes macOS's if it has it. Listing both instead would send characters
 // macOS's family lacks to iOS's, where the page falls back by language.
-function getWebKitGenericFamilies(language: string, ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): string[] | null {
+function getWebKitGenericFamilies(language: string, ctx: MeasureContext): string[] | null {
   let tag = language.toLowerCase().replaceAll('_', '-')
   let han: boolean | null = null
   for (let at = tag; han === null;) {
@@ -558,7 +558,7 @@ function getWebKitGenericFamilies(language: string, ctx: CanvasRenderingContext2
 const familyProbeText = 'Hamburg 한中 नम សួ ನಮ ສະ നമ မင ନମ ආය བཀ'
 
 // Whether the context has a family: the probe text measures differently with it first.
-function hasFamily(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, family: string): boolean {
+function hasFamily(ctx: MeasureContext, family: string): boolean {
   for (const fallback of ['monospace', 'serif']) {
     ctx.font = `16px ${fallback}`
     const width = ctx.measureText(familyProbeText).width
@@ -624,7 +624,7 @@ export function getHyphenText(measurement: FontMeasurement): string {
   return hyphenText
 }
 
-function measureIn(context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, font: string, text: string): number {
+function measureIn(context: MeasureContext, font: string, text: string): number {
   context.font = font
   return context.measureText(text).width
 }
@@ -741,7 +741,7 @@ export function getExtraSpacings(seg: string, measurement: FontMeasurement): num
   const counts = measurement.glyphCounts
   // The font's context once Canvas is asked, under the counting spacing from then on, so
   // it changes its spacing once, and not at all for a segment whose prefixes are counted.
-  let context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null
+  let context: MeasureContext | null = null
   let extras = noExtraSpacings
   try {
     let before = 0
@@ -898,7 +898,7 @@ const KANA_PROBE = '\u30D7\u30C0\u30B0\u30BF\u30CE\u30E0\u30D6\u30A4\u30E1\u3048
 // took, and where a shorter one is no font string, as a list cut inside a calc() size, the
 // context keeps the list before it and reads what it read under that one, so the search goes
 // on to the next list or ends on the font's own.
-function getWholeRunContext(measurement: FontMeasurement): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
+function getWholeRunContext(measurement: FontMeasurement): MeasureContext {
   const state = measurement.state
   if (state.wholeRunContext === null) {
     state.wholeRunContext = createContext(state.language)
@@ -911,7 +911,7 @@ function getWholeRunContext(measurement: FontMeasurement): CanvasRenderingContex
 
 // Whether two measurements of one string are of the same glyphs at the same places: as wide,
 // with the same ink edges, to float32 rounding (getKanaKerning has the bound).
-function sameInk(a: TextMetrics, b: TextMetrics): boolean {
+function sameInk(a: MeasuredText, b: MeasuredText): boolean {
   const bound = a.width / 0x400000
   return Math.abs(a.width - b.width) <= bound && Math.abs(a.actualBoundingBoxLeft - b.actualBoundingBoxLeft) <= bound &&
     Math.abs(a.actualBoundingBoxRight - b.actualBoundingBoxRight) <= bound
@@ -943,7 +943,7 @@ export function getFontKanaKerning(measurement: FontMeasurement): Float64Array |
     const start = size === null ? 0 : size.index + size[0].length
     const families = size === null ? null : font.slice(start).match(familyRe)
     const lists = families === null ? 1 : families.length
-    let own: TextMetrics | null = null
+    let own: MeasuredText | null = null
     for (let i = 0; i < lists; i++) {
       const list = i === 0 ? font : font.slice(0, start) + families!.slice(i).join(',')
       measurement.kanaFont = list
@@ -1500,7 +1500,7 @@ export function getFontMeasurement(font: string, language: string | null, letter
 // another. A context that doesn't read the question's font back as written refuses nothing.
 // Only the context's `font` is written and read, no element and no style, and nothing is
 // measured. Asked once for each font measurement, never for a text.
-function contextTakesFont(context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, font: string): boolean {
+function contextTakesFont(context: MeasureContext, font: string): boolean {
   context.font = '1px serif'
   context.font = font
   if (context.font !== '1px serif') return true
@@ -1514,16 +1514,32 @@ function contextTakesFont(context: CanvasRenderingContext2D | OffscreenCanvasRen
 // setting, whatever was looked up or prepared in between, and text that is all cached,
 // which measures nothing, sets nothing. What changes the context after that puts it back
 // before it returns (getHyphenText, getExtraSpacings, getFontSpaceKerning, isLigature).
-export function getContext(measurement: FontMeasurement): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D {
+export function getContext(measurement: FontMeasurement): MeasureContext {
   const state = measurement.state
   if (state.font !== measurement.canvasFont) state.context.font = state.font = measurement.canvasFont
   if (state.letterSpacing !== measurement.letterSpacing) state.context.letterSpacing = state.letterSpacing = measurement.letterSpacing
   return state.context
 }
 
-// A context's `lang` follows the page's, and preparation's can be setLocale()'s or Blink's
-// default locale instead.
-export type MeasureContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+// What preparation reads from a measuring context: the settings it changes and the widths and
+// ink bounds of the text it measures. A Canvas 2D context has all of it, and so can an app's own
+// measurer (setMeasureContext). A context's `lang` follows the page's, and preparation's can be
+// setLocale()'s or Blink's default locale instead.
+export interface MeasureContext {
+  font: string
+  letterSpacing: string
+  fontKerning: string
+  textRendering: string
+  lang?: string
+  measureText(text: string): MeasuredText
+}
+
+// What preparation reads of a measured text (Canvas's TextMetrics has more).
+export interface MeasuredText {
+  readonly width: number
+  readonly actualBoundingBoxLeft: number
+  readonly actualBoundingBoxRight: number
+}
 let contextFactory: (() => MeasureContext) | undefined
 
 // The app's way to make the contexts preparation measures through, or none for Pretext's own.
