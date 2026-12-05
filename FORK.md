@@ -144,3 +144,13 @@ An app's kept widths survive what used to clear them, and it can forget one widt
   states it forgot.
 - Past the segment bound, the least recently used factories and languages go first, and the one a preparation
   measures under only when it alone holds more than the bound.
+
+### 1.0.0-fe.10
+
+Release commit: recorded once released.
+
+`MeasureContext` is the interface of what preparation reads from a measuring context: `font`, `letterSpacing`,
+`fontKerning`, `textRendering`, an optional `lang`, and `measureText(text)` giving a `MeasuredText` (`width`,
+`actualBoundingBoxLeft`, `actualBoundingBoxRight`). Canvas 2D contexts still fit it, and an app's own measurer, such
+as one that shapes served font files, now fits it without a type assertion. Behaviour is unchanged.
+
