@@ -58,10 +58,10 @@ export type BreakableFitMode = 'sum-graphemes' | 'segment-prefixes' | 'pair-cont
 type MeasureState = {
     factory: (() => MeasureContext) | undefined;
     language: string | null;
-    context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+    context: MeasureContext;
     font: string;
     letterSpacing: string;
-    wholeRunContext: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    wholeRunContext: MeasureContext | null;
     wholeRunFont: string;
     genericFamilies: string[] | null;
     takesLetterSpacing: boolean;
@@ -119,8 +119,20 @@ export declare function getEmojiCorrection(font: string, measurement: FontMeasur
 export declare function getCorrectedSegmentWidth(seg: string, metrics: SegmentMetrics, measurement: FontMeasurement, emojiCorrection: number): number;
 export declare function getSegmentFit(seg: string, metrics: SegmentMetrics, measurement: FontMeasurement, emojiCorrection: number, mode: BreakableFitMode, followingSpaceWidth?: number | null): SegmentFit;
 export declare function getFontMeasurement(font: string, language: string | null, letterSpaced: boolean): FontMeasurement;
-export declare function getContext(measurement: FontMeasurement): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type MeasureContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export declare function getContext(measurement: FontMeasurement): MeasureContext;
+export interface MeasureContext {
+    font: string;
+    letterSpacing: string;
+    fontKerning: string;
+    textRendering: string;
+    lang?: string;
+    measureText(text: string): MeasuredText;
+}
+export interface MeasuredText {
+    readonly width: number;
+    readonly actualBoundingBoxLeft: number;
+    readonly actualBoundingBoxRight: number;
+}
 export declare function setContextFactory(factory: (() => MeasureContext) | undefined): void;
 export declare function usesAppContexts(): boolean;
 export declare function clearMeasurementCaches(): void;

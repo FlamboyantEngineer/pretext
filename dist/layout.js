@@ -194,7 +194,8 @@ export function setEngine(engine) {
 // Sets how the Canvas 2D contexts that preparation measures through are made, for an app that
 // needs them made its way: Chrome's headless shell, for one, measures under hinting unless the
 // context's textRendering is 'geometricPrecision', so widths differ from machine to machine.
-// Each call of `create` must give a new context; preparation sets its font, letter spacing and
+// Each call of `create` must give a new context: a Canvas 2D context, or an app's own measurer
+// with the members MeasureContext names. Preparation sets its font, letter spacing and
 // language. Without a function, Pretext makes its own again (an OffscreenCanvas, else a canvas
 // element). Widths are cached by factory: later text is measured through the new contexts, and
 // going back to a factory (the same function) measures again only what it never measured, so two
