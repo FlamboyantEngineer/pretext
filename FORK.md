@@ -147,7 +147,7 @@ An app's kept widths survive what used to clear them, and it can forget one widt
 
 ### 1.0.0-fe.10
 
-Release commit: recorded once released.
+Release commit: `5e706ab6721f8a90a64ad98664853d0d39c39950`.
 
 `MeasureContext` is the interface of what preparation reads from a measuring context: `font`, `letterSpacing`,
 `fontKerning`, `textRendering`, an optional `lang`, and `measureText(text)` giving a `MeasuredText` (`width`,
