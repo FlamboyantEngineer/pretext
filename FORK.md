@@ -154,3 +154,13 @@ Release commit: `5e706ab6721f8a90a64ad98664853d0d39c39950`.
 `actualBoundingBoxLeft`, `actualBoundingBoxRight`). Canvas 2D contexts still fit it, and an app's own measurer, such
 as one that shapes served font files, now fits it without a type assertion. Behaviour is unchanged.
 
+
+### 1.0.0-fe.11
+
+Release commit: recorded after release.
+
+Tab stops in Chrome count in the block's font: `prepareRichInline(items, { blockFont, blockLetterSpacing })` takes the
+font and letter spacing of the element that holds the spans, and under Blink every pre-wrap tab of the paragraph stops
+at eight of that element's spaces, with half of one as its least advance, whatever its own item's font, as Chromium
+draws a tab in a smaller or larger span (`EngineProfile.tabStopsFromBlock`). Without the options, and under WebKit and
+Gecko, each item's own font counts, as before.

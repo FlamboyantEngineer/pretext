@@ -3033,6 +3033,7 @@ describe('prepare invariants', () => {
       ['letterSpaceTabs', false, true, false],
       ['tabMinimumCharacter', ' ', ' ', '0'],
       ['tabsInAppUnits', false, false, true],
+      ['tabStopsFromBlock', true, false, false],
       ['hangTabs', true, true, false],
       ['zeroWidthGlueTakesLine', true, true, false],
       ['hidesControlCharacters', false, false, true],
@@ -4924,6 +4925,44 @@ describe('rich-inline invariants', () => {
     const differ = width([{ text: 'x\tx', font: FONT, letterSpacing: 2 }, { text: 'x', font: FONT, letterSpacing: 1 }])
     expect(shared[0]).toBeCloseTo(8 * (measureWidth(' ', FONT) + 2) + x + 2 + x + 2, 9)
     expect(differ[0]).toBeCloseTo(shared[0]! - 1, 9)
+  })
+
+  test('rich pre-wrap tab stops count in the block\'s font and letter spacing where Blink counts them so', () => {
+    const SMALL = '10px Test Sans'
+    const LARGE = '24px Test Sans'
+    const space = measureWidth(' ', FONT)
+    const x = measureWidth('x', SMALL)
+    const first = (items: Parameters<typeof prepareRichInline>[0], options: Parameters<typeof prepareRichInline>[1]) => {
+      const widths: number[] = []
+      walkRichInlineLineRanges(prepareRichInline(items, { whiteSpace: 'pre-wrap', ...options }), 1000, range => { widths.push(range.width) })
+      return widths[0]!
+    }
+    const block = { blockFont: FONT }
+    // A tab in a smaller or a larger item stops at the block's eight spaces, in a paragraph of one
+    // item or of several.
+    expect(first([{ text: '\tx', font: SMALL }], block)).toBeCloseTo(8 * space + x, 9)
+    expect(first([{ text: 'a', font: LARGE }, { text: '\tx', font: SMALL }], block)).toBeCloseTo(
+      Math.ceil(measureWidth('a', LARGE) / (8 * space)) * 8 * space + x, 9)
+    // Without the block's font, the item's own spaces set the stops, as before.
+    expect(first([{ text: '\tx', font: SMALL }], {})).toBeCloseTo(8 * measureWidth(' ', SMALL) + x, 9)
+    // The block's letter spacing widens each space of a stop; the item's own does not.
+    expect(first([{ text: '\tx', font: SMALL, letterSpacing: 3 }], { blockFont: FONT, blockLetterSpacing: 2 })).toBeCloseTo(8 * (space + 2) + x + 3, 9)
+    // The least advance is half the block's space: a tab nearer its stop than that, though not
+    // than half the item's space, takes the stop after it.
+    const near = 8 * space - space / 2 + 0.01
+    expect(measureWidth(' ', SMALL) / 2).toBeLessThan(space / 2 - 0.01)
+    expect(first([{ width: near }, { text: '\tx', font: SMALL }], block)).toBeCloseTo(near + space / 2 - 0.01 + 8 * space + x, 9)
+    // WebKit and Gecko count each item's own spaces whatever the block's font.
+    const profile = getEngineProfile()
+    const previous = { ...profile }
+    try {
+      profile.tabStopsFromBlock = false
+      clearCache()
+      expect(first([{ text: '\tx', font: SMALL }], block)).toBeCloseTo(8 * measureWidth(' ', SMALL) + x, 9)
+    } finally {
+      Object.assign(profile, previous)
+      clearCache()
+    }
   })
 
   test('rich pre-wrap lines leave out the spaces that hang at their end, across items, from their fragments too', () => {
