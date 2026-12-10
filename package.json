@@ -1,6 +1,6 @@
 {
   "name": "@chenglou/pretext",
-  "version": "1.0.0-fe.11",
+  "version": "1.0.0-fe.12",
   "description": "Fast, accurate & comprehensive text measurement & layout",
   "keywords": [
     "text-layout",
@@ -48,5 +48,5 @@
     "!src/layout.test.ts",
     "!src/test-data.ts"
   ],
-  "forkSource": "137b2ccffb6c0c296cdd36395b7d0ba7b66f0815"
+  "forkSource": "0d963c5b6d7f82e5eec46f353cd24f461b412c26"
 }
