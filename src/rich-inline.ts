@@ -191,6 +191,29 @@ function getInternalPreparedRichInline(prepared: PreparedRichInline): InternalPr
 // Whether two text items of a paragraph shape as one run where they meet: one font and letter
 // spacing, neither atomic, and no extraWidth, which stands for padding, a border or a margin
 // between them (shapesAcrossItems).
+// Whether the text on both sides of a paragraph position is at one bidi level, in a paragraph that
+// mixes directions: the nearest strong character before it and the one after it are left-to-right
+// letters, with no right-to-left letter, bidi control or line feed between them. Whatever the
+// paragraph's direction, the neutral and weak characters between two left-to-right letters resolve
+// to their level (UAX #9 W7, N1), so the text there is one level run and Blink shapes across it
+// (ShouldBreakShapingBeforeText, inline_node.cc:472-490). Any other neighbourhood answers false,
+// as a paragraph that mixes directions did for every position before.
+const strongLeftToRightRe = /\p{L}/u
+function isLeftToRightBetween(source: string, at: number): boolean {
+  return nearestStrongIsLeftToRight(source, at - 1, -1) && nearestStrongIsLeftToRight(source, at, 1)
+}
+
+function nearestStrongIsLeftToRight(source: string, from: number, step: 1 | -1): boolean {
+  for (let i = from; i >= 0 && i < source.length; i += step) {
+    const character = source[i]!
+    if (character === '\n' || mixedDirectionRe.test(character)) return false
+    // A surrogate half is read with its pair, so a letter beyond the Basic Multilingual Plane counts.
+    const code = source.codePointAt(step < 0 && i > 0 && (source.charCodeAt(i) & 0xFC00) === 0xDC00 ? i - 1 : i)!
+    if (strongLeftToRightRe.test(String.fromCodePoint(code))) return !mixedDirectionRe.test(String.fromCodePoint(code))
+  }
+  return false
+}
+
 function shapesWith(items: Array<RichInlineItem | RichInlineBox>, atomic: boolean[], a: number, b: number): boolean {
   const first = items[a]!
   const second = items[b]!
@@ -321,10 +344,13 @@ export function prepareRichInline(items: Array<RichInlineItem | RichInlineBox>, 
   const lists: ParagraphLists = { widths, segmentFlags: flags, breakableFitAdvances, kernsBefore: false, kernsAfter: false }
   // Whether neighbouring text items may shape as one run: Blink shapes the text of one font as one
   // run across inline boxes (RunSegmenter over the paragraph's text) unless a box's padding,
-  // border or margin breaks it (ShouldBreakShapingBeforeBox, inline_node.cc), and preparation
-  // can't see which spaces share a level with a word once the paragraph mixes directions, as for
-  // a text (measureAnalysis).
-  const shapesAcrossItems = profile.kernsAcrossCanvasWords && !mixedDirectionRe.test(source)
+  // border or margin breaks it (ShouldBreakShapingBeforeBox, inline_node.cc). Once the paragraph
+  // mixes directions, preparation can't see which spaces share a level with a word, as for a text
+  // (measureAnalysis), except between two left-to-right letters (isLeftToRightBetween): a Latin
+  // paragraph that quotes one Hebrew word still kerns its other items with each other's spaces.
+  const mixesDirections = mixedDirectionRe.test(source)
+  const shapesAcrossItems = profile.kernsAcrossCanvasWords
+  const shapesAt = (at: number) => shapesAcrossItems && (!mixesDirections || isLeftToRightBetween(source, at))
   const segments: string[] = []
   const sourceStarts: number[] = []
   const sourceEnds: number[] = []
@@ -533,8 +559,8 @@ export function prepareRichInline(items: Array<RichInlineItem | RichInlineBox>, 
     const itemAt = widths.length
     let nextIndex = index
     if (to < count) while (nextIndex + 1 < starts.length && starts[nextIndex + 1]! <= offsets[analysis.starts[to]!]!) nextIndex++
-    lists.kernsBefore = shapesAcrossItems && previousIndex >= 0 && shapesWith(items, atomic, previousIndex, index)
-    lists.kernsAfter = shapesAcrossItems && to < count && shapesWith(items, atomic, index, nextIndex)
+    lists.kernsBefore = previousIndex >= 0 && shapesWith(items, atomic, previousIndex, index) && shapesAt(starts[index]!)
+    lists.kernsAfter = to < count && shapesWith(items, atomic, index, nextIndex) && shapesAt(starts[nextIndex]!)
     const sub = measureAnalysis(analysis, from, to, item.font, false, letterSpacing, profile, language, true, lists, accurateLineEnds || item.accurateLineEnds === true)
     simple &&= sub.simpleLineCountFastPath
     if (readsItemFonts) {

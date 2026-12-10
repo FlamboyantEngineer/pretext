@@ -7334,8 +7334,11 @@ test('the Chromium profile takes the kerning between a word and the spaces besid
       richOf([{ text: 'AA', font: '16px Test' }, { text: ' TT', font: '16px Test', letterSpacing: 0.5 }]),
       richOf([{ text: 'AA', font: '16px Test' }, { text: ' TT', font: '16px Test', extraWidth: 2 }]),
       richOf([{ text: 'AA', font: '16px Test', break: 'never' }, { text: ' TT', font: '16px Test' }]),
-      // A right-to-left letter anywhere in the paragraph: no kerning across items.
+      // A right-to-left letter elsewhere in the paragraph: the items still kern where they meet
+      // between left-to-right letters, which resolve to one level with what is between them, and
+      // not where the nearest letter on either side is right-to-left.
       richOf([{ text: 'AA', font: '16px Test' }, { text: ' TT \u05D0', font: '16px Test' }]),
+      richOf([{ text: 'AA', font: '16px Test' }, { text: ' \u05D0 TT', font: '16px Test' }]),
       // A line that ends at a space: the word keeps its kerning, unless its item or the
       // paragraph needs accurate line ends and the item goes on after the space, where the
       // space that hangs takes it. A word before another item's space, or an item that ends
@@ -7468,11 +7471,11 @@ test('the Chromium profile takes the kerning between a word and the spaces besid
     { lines: [['B', 8], ['B ', 9], ['TT', 16]], lineCount: 3 },
   ])
   // A space kerns with the words beside it across neighbouring items that shape as one run,
-  // as in one item: `AA`, ` TT` are as wide as `AA TT`. Items that don't shape together, or a
-  // paragraph that mixes directions, take only the kerning inside each item.
+  // as in one item: `AA`, ` TT` are as wide as `AA TT`. Items that don't shape together, or that
+  // meet beside a right-to-left letter, take only the kerning inside each item.
   expect(rich).toEqual([
     [1, 37], [1, 37], [1, 37], [1, 37],
-    [1, 38], [1, 39.5], [1, 40], [1, 38], [1, 52],
+    [1, 38], [1, 39.5], [1, 40], [1, 38], [1, 51], [1, 52],
     [2, 19], [3, 16], [3, 16], [4, 16], [2, 19], [2, 19], [1, 37],
     [1, 37], [1, 38], [1, 20], [2, 20],
   ])

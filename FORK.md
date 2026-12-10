@@ -164,3 +164,12 @@ font and letter spacing of the element that holds the spans, and under Blink eve
 at eight of that element's spaces, with half of one as its least advance, whatever its own item's font, as Chromium
 draws a tab in a smaller or larger span (`EngineProfile.tabStopsFromBlock`). Without the options, and under WebKit and
 Gecko, each item's own font counts, as before.
+
+### 1.0.0-fe.12
+
+In Chrome, two rich-inline items of one font kern the space where they meet with the letters on both sides in a
+paragraph that holds a right-to-left letter elsewhere, when the nearest strong character on each side is a
+left-to-right letter with no right-to-left letter, bidi control or line feed between them: the two resolve to one bidi
+level whatever the paragraph's direction (UAX #9 W7, N1), and Chromium shapes them as one run. A Latin paragraph that
+quotes one Hebrew word no longer measures a word before a struck or linked item up to 0.7px wider than Chromium, so a
+part of it laid out alone breaks its lines as the whole paragraph does. Other paragraphs are unchanged.

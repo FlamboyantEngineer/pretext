@@ -24,6 +24,7 @@
 
 ### Fixed
 
+- In Chrome, two rich-inline items of a paragraph that holds a right-to-left letter elsewhere kern the space where they meet with the letters on both sides again, when the nearest letter on each side is a left-to-right one: Chrome resolves the two to one bidi level and shapes them as one run, so a Latin paragraph that quotes a Hebrew word no longer charges its links and struck words up to 0.7px more than Chrome gives them, and breaks its lines where Chrome does.
 - Under `setMeasureContext()`, preparation and layout read nothing from the page: Canvas's emoji widths are taken as the app's contexts give them, where Pretext's own contexts check them against a span drawn in the page, and the language is `setLocale()`'s, not `<html lang>`.
 - In Chrome, a rich-inline line of several text items rounds each item's piece up to Chrome's layout unit, 1/64 of a device pixel, before the next item, as Chrome does, so a line within a few units of its width no longer keeps a word Chrome wraps. Such a paragraph's line and fragment widths are those rounded widths.
 - In Chrome under `white-space: pre-wrap`, a preserved space that starts a rich-inline item after other text kerns with the word after it, as a space inside an item does, so ` Yours` after a bold word no longer needs 0.2px more room than Chrome gives it at 12px Arial. Only a space that starts the paragraph or follows a line feed is shaped on its own.
