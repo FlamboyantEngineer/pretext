@@ -167,6 +167,8 @@ Gecko, each item's own font counts, as before.
 
 ### 1.0.0-fe.12
 
+Release commit: `2f269433f3c05f880c4e79bdf16470ac35cc2dd9`.
+
 In Chrome, two rich-inline items of one font kern the space where they meet with the letters on both sides in a
 paragraph that holds a right-to-left letter elsewhere, when the nearest strong character on each side is a
 left-to-right letter with no right-to-left letter, bidi control or line feed between them: the two resolve to one bidi
