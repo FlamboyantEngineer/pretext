@@ -19,6 +19,8 @@ export type RichInlineOptions = {
     whiteSpace?: WhiteSpaceMode;
     wordBreak?: WordBreakMode;
     accurateLineEnds?: boolean;
+    blockFont?: string;
+    blockLetterSpacing?: number;
 };
 export type PreparedRichInline = {
     readonly [preparedRichInlineBrand]: true;

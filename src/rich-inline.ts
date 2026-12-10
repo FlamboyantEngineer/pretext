@@ -31,7 +31,7 @@ import {
   type PreparedLineData,
 } from './line-break.js'
 import { getEngineProfile, getFitLimit, getFontMeasurement, getLayoutUnits, getPreparationLanguage, getSpaceWidth, readLetterSpacing, zeros, type EngineProfile } from './measurement.js'
-import { measureAnalysis, mixedDirectionRe, type ParagraphLists } from './prepare.js'
+import { getBlockTabStops, measureAnalysis, mixedDirectionRe, type ParagraphLists } from './prepare.js'
 
 // Helper for rich-text inline flow under `white-space: normal` or `pre-wrap`: one paragraph's text
 // broken across its items, as a browser lays out the text of an inline formatting context across
@@ -79,6 +79,8 @@ export type RichInlineOptions = {
   whiteSpace?: WhiteSpaceMode // `pre-wrap`: CSS `white-space: pre-wrap`, as prepare() takes it
   wordBreak?: WordBreakMode // `keep-all`: CSS `word-break: keep-all`, as prepare() takes it
   accurateLineEnds?: boolean // Chrome only: CSS `text-align` other than start (center, end, justify), so every line ends exactly
+  blockFont?: string // Chrome only: the Canvas font of the element that holds the spans, whose space sets every pre-wrap tab's stops and least advance there
+  blockLetterSpacing?: number // Chrome only: that element's letter spacing, in CSS px, which each space of a tab stop takes
 }
 
 export type PreparedRichInline = {
@@ -196,6 +198,19 @@ function shapesWith(items: Array<RichInlineItem | RichInlineBox>, atomic: boolea
     (first.extraWidth ?? 0) === 0 && (second.extraWidth ?? 0) === 0 && first.font === second.font && (first.letterSpacing ?? 0) === (second.letterSpacing ?? 0)
 }
 
+// The tab stops of the block holding a paragraph's items, for a pre-wrap paragraph with a tab under
+// an engine that counts them in that block's font (EngineProfile's tabStopsFromBlock), when the
+// caller names that font; null otherwise, where each item's own stops count.
+function getBlockStops(
+  options: RichInlineOptions | undefined,
+  profile: EngineProfile,
+  language: string | null,
+  hasTab: boolean,
+): { tabStopAdvance: number, minimumTabAdvance: number } | null {
+  if (!hasTab || !profile.tabStopsFromBlock || options?.blockFont === undefined) return null
+  return getBlockTabStops(options.blockFont, readLetterSpacing(options.blockLetterSpacing, profile), profile, language)
+}
+
 export function prepareRichInline(items: Array<RichInlineItem | RichInlineBox>, options?: RichInlineOptions): PreparedRichInline {
   const whiteSpace = options?.whiteSpace ?? 'normal'
   const wordBreak = options?.wordBreak ?? 'normal'
@@ -226,7 +241,9 @@ export function prepareRichInline(items: Array<RichInlineItem | RichInlineBox>, 
   const only = onlyIndex < 0 ? undefined : items[onlyIndex]!
   if (only !== undefined && only.text !== undefined && only.break !== 'never' && (only.extraWidth ?? 0) === 0) {
     const analysis = analyzeText(only.text, profile, whiteSpace, wordBreak, language)
-    const data = measureAnalysis(analysis, 0, analysis.flags.length, only.font, true, readLetterSpacing(only.letterSpacing, profile), profile, language, true, null, accurateLineEnds || only.accurateLineEnds === true) as PreparedSegments
+    const measured = measureAnalysis(analysis, 0, analysis.flags.length, only.font, true, readLetterSpacing(only.letterSpacing, profile), profile, language, true, null, accurateLineEnds || only.accurateLineEnds === true) as PreparedSegments
+    const blockStops = getBlockStops(options, profile, language, preserve && only.text.includes('\t'))
+    const data = blockStops === null ? measured : { ...measured, ...blockStops }
     const itemSegments: number[] = []
     for (let index = 0; index <= items.length; index++) itemSegments.push(index <= onlyIndex ? 0 : data.segmentFlags.length)
     return findWholeLine({
@@ -334,6 +351,8 @@ export function prepareRichInline(items: Array<RichInlineItem | RichInlineBox>, 
   // differ in one, in a paragraph whose text has what reads them: a soft hyphen or, preserved, a
   // tab (ParagraphSegmentData). Another paragraph keeps none, and its handle's own are 0.
   const readsItemFonts = source.includes('\u00AD') || (preserve && source.includes('\t'))
+  // The block's tab stops, which every item's tabs take where the engine counts them so.
+  const blockStops = getBlockStops(options, profile, language, preserve && source.includes('\t'))
   const hyphenWidths: number[] = zeros(readsItemFonts ? items.length : 0)
   const tabStopAdvances: number[] = zeros(readsItemFonts ? items.length : 0)
   const minimumTabAdvances: number[] = zeros(readsItemFonts ? items.length : 0)
@@ -521,8 +540,8 @@ export function prepareRichInline(items: Array<RichInlineItem | RichInlineBox>, 
     if (readsItemFonts) {
       // The gap before the hyphen is the letter spacing after the grapheme before it.
       hyphenWidths[index] = spacingsDiffer ? sub.discretionaryHyphenWidth - letterSpacing : sub.discretionaryHyphenWidth
-      tabStopAdvances[index] = sub.tabStopAdvance
-      minimumTabAdvances[index] = sub.minimumTabAdvance
+      tabStopAdvances[index] = blockStops?.tabStopAdvance ?? sub.tabStopAdvance
+      minimumTabAdvances[index] = blockStops?.minimumTabAdvance ?? sub.minimumTabAdvance
       if (firstTextItem < 0) firstTextItem = index
       else if (hyphenWidths[index] !== hyphenWidths[firstTextItem] || tabStopAdvances[index] !== tabStopAdvances[firstTextItem] || minimumTabAdvances[index] !== minimumTabAdvances[firstTextItem]) fontsDiffer = true
     }

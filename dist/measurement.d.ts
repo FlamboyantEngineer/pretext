@@ -38,6 +38,7 @@ export type EngineProfile = {
     letterSpaceTabs: boolean;
     tabMinimumCharacter: ' ' | '0';
     tabsInAppUnits: boolean;
+    tabStopsFromBlock: boolean;
     hangTabs: boolean;
     zeroWidthGlueTakesLine: boolean;
     hanKerning: boolean;

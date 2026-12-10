@@ -657,6 +657,7 @@ function buildEngineProfile() {
         letterSpaceTabs: engine === 'webkit',
         tabMinimumCharacter: engine === 'gecko' ? '0' : ' ',
         tabsInAppUnits: engine === 'gecko',
+        tabStopsFromBlock: engine === 'blink',
         hangTabs: engine !== 'gecko',
         zeroWidthGlueTakesLine: engine !== 'gecko',
         hidesControlCharacters: engine === 'gecko',

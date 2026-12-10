@@ -325,6 +325,26 @@ function getScriptContextShift(own, at, text, alone, measurement, emojiCorrectio
 function getTextSegmentWidth(text, textMetrics, measurement, emojiCorrection, followingSpaceWidth, followingSpaceKerning) {
     return getCorrectedSegmentWidth(text, textMetrics, measurement, emojiCorrection) - followingSpaceWidth + followingSpaceKerning;
 }
+// The advance between tab stops: eight spaces, each with its letter spacing where the engine
+// counts it (EngineProfile's letterSpaceTabStops). Gecko rounds the space and the letter spacing
+// to app units, sixtieths of a pixel, each on its own (ComputeTabWidthAppUnits,
+// nsTextFrame.cpp:3875-3906).
+function getTabStopAdvance(spaceWidth, letterSpacing, engineProfile) {
+    const tabStopSpacing = engineProfile.letterSpaceTabStops ? letterSpacing : 0;
+    return engineProfile.tabsInAppUnits
+        ? (Math.round(spaceWidth * 60) + Math.round(tabStopSpacing * 60)) * 8 / 60
+        : (spaceWidth + tabStopSpacing) * 8;
+}
+// The tab stops of a paragraph's block container, for an engine that counts every tab's stops
+// and least advance in that block's font and letter spacing whatever the font of the text holding
+// it (EngineProfile's tabStopsFromBlock): the advance between stops and the least a tab advances.
+export function getBlockTabStops(font, letterSpacing, engineProfile, language) {
+    const fontMeasurement = getFontMeasurement(font, language, letterSpacing !== 0);
+    return {
+        tabStopAdvance: getTabStopAdvance(getSpaceWidth(fontMeasurement), letterSpacing, engineProfile),
+        minimumTabAdvance: getTextWidth(engineProfile.tabMinimumCharacter, fontMeasurement, 0) / 2,
+    };
+}
 // Measures segments [from, to) of an analysis in a font, alone: all of a text's, or those of one
 // item of a rich-inline paragraph (RESEARCH.md, Rich Inline As One Paragraph), where only the
 // marks Blink halts and a run of U+3000 read the text around the item (getHanKerningTrims,
@@ -374,14 +394,7 @@ accurateLineEnds) {
     // alone, a CJK label or one Cyrillic word, would measure the fallback font's space and the
     // font would keep it for every later text.
     const spaceWidth = hasSpace || own.includes('\t') ? getSpaceWidth(fontMeasurement) : 0;
-    // The advance between tab stops: eight spaces, each with its letter spacing where the
-    // engine counts it (EngineProfile's letterSpaceTabStops). Gecko rounds the space and the
-    // letter spacing to app units, sixtieths of a pixel, each on its own
-    // (ComputeTabWidthAppUnits, nsTextFrame.cpp:3875-3906).
-    const tabStopSpacing = engineProfile.letterSpaceTabStops ? letterSpacing : 0;
-    const tabStopAdvance = engineProfile.tabsInAppUnits
-        ? (Math.round(spaceWidth * 60) + Math.round(tabStopSpacing * 60)) * 8 / 60
-        : (spaceWidth + tabStopSpacing) * 8;
+    const tabStopAdvance = getTabStopAdvance(spaceWidth, letterSpacing, engineProfile);
     // The least a tab advances, measured at a text's first tab (EngineProfile's tabMinimumCharacter).
     let minimumTabAdvance = 0;
     // The font's kerning with the space where words take Blink's kerning with the spaces beside

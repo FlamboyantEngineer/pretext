@@ -2,7 +2,7 @@ import { alignToSource, analyzeText, isCollapsibleSpaceCode, DROPPED, HARD_BREAK
 import { buildLineTextFromRange, buildRangeText, getGraphemeEnds } from './line-text.js';
 import { getItemTabAdvance, normalizeMaxWidth, normalizePreparedLineStart, stepPreparedLineGeometryFromStart, walkPreparedLinesRaw, } from './line-break.js';
 import { getEngineProfile, getFitLimit, getFontMeasurement, getLayoutUnits, getPreparationLanguage, getSpaceWidth, readLetterSpacing, zeros } from './measurement.js';
-import { measureAnalysis, mixedDirectionRe } from './prepare.js';
+import { getBlockTabStops, measureAnalysis, mixedDirectionRe } from './prepare.js';
 const PRESERVED_WHITE_SPACE = 1 << PRESERVED_SPACE | 1 << TAB;
 const RICH_INLINE_START_CURSOR = {
     itemIndex: 0,
@@ -20,6 +20,14 @@ function shapesWith(items, atomic, a, b) {
     const second = items[b];
     return a !== b && first.text !== undefined && second.text !== undefined && !atomic[a] && !atomic[b] &&
         (first.extraWidth ?? 0) === 0 && (second.extraWidth ?? 0) === 0 && first.font === second.font && (first.letterSpacing ?? 0) === (second.letterSpacing ?? 0);
+}
+// The tab stops of the block holding a paragraph's items, for a pre-wrap paragraph with a tab under
+// an engine that counts them in that block's font (EngineProfile's tabStopsFromBlock), when the
+// caller names that font; null otherwise, where each item's own stops count.
+function getBlockStops(options, profile, language, hasTab) {
+    if (!hasTab || !profile.tabStopsFromBlock || options?.blockFont === undefined)
+        return null;
+    return getBlockTabStops(options.blockFont, readLetterSpacing(options.blockLetterSpacing, profile), profile, language);
 }
 export function prepareRichInline(items, options) {
     const whiteSpace = options?.whiteSpace ?? 'normal';
@@ -51,7 +59,9 @@ export function prepareRichInline(items, options) {
     const only = onlyIndex < 0 ? undefined : items[onlyIndex];
     if (only !== undefined && only.text !== undefined && only.break !== 'never' && (only.extraWidth ?? 0) === 0) {
         const analysis = analyzeText(only.text, profile, whiteSpace, wordBreak, language);
-        const data = measureAnalysis(analysis, 0, analysis.flags.length, only.font, true, readLetterSpacing(only.letterSpacing, profile), profile, language, true, null, accurateLineEnds || only.accurateLineEnds === true);
+        const measured = measureAnalysis(analysis, 0, analysis.flags.length, only.font, true, readLetterSpacing(only.letterSpacing, profile), profile, language, true, null, accurateLineEnds || only.accurateLineEnds === true);
+        const blockStops = getBlockStops(options, profile, language, preserve && only.text.includes('\t'));
+        const data = blockStops === null ? measured : { ...measured, ...blockStops };
         const itemSegments = [];
         for (let index = 0; index <= items.length; index++)
             itemSegments.push(index <= onlyIndex ? 0 : data.segmentFlags.length);
@@ -165,6 +175,8 @@ export function prepareRichInline(items, options) {
     // differ in one, in a paragraph whose text has what reads them: a soft hyphen or, preserved, a
     // tab (ParagraphSegmentData). Another paragraph keeps none, and its handle's own are 0.
     const readsItemFonts = source.includes('\u00AD') || (preserve && source.includes('\t'));
+    // The block's tab stops, which every item's tabs take where the engine counts them so.
+    const blockStops = getBlockStops(options, profile, language, preserve && source.includes('\t'));
     const hyphenWidths = zeros(readsItemFonts ? items.length : 0);
     const tabStopAdvances = zeros(readsItemFonts ? items.length : 0);
     const minimumTabAdvances = zeros(readsItemFonts ? items.length : 0);
@@ -365,8 +377,8 @@ export function prepareRichInline(items, options) {
         if (readsItemFonts) {
             // The gap before the hyphen is the letter spacing after the grapheme before it.
             hyphenWidths[index] = spacingsDiffer ? sub.discretionaryHyphenWidth - letterSpacing : sub.discretionaryHyphenWidth;
-            tabStopAdvances[index] = sub.tabStopAdvance;
-            minimumTabAdvances[index] = sub.minimumTabAdvance;
+            tabStopAdvances[index] = blockStops?.tabStopAdvance ?? sub.tabStopAdvance;
+            minimumTabAdvances[index] = blockStops?.minimumTabAdvance ?? sub.minimumTabAdvance;
             if (firstTextItem < 0)
                 firstTextItem = index;
             else if (hyphenWidths[index] !== hyphenWidths[firstTextItem] || tabStopAdvances[index] !== tabStopAdvances[firstTextItem] || minimumTabAdvances[index] !== minimumTabAdvances[firstTextItem])

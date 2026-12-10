@@ -23,5 +23,9 @@ export type ParagraphLists = {
     kernsBefore: boolean;
     kernsAfter: boolean;
 };
+export declare function getBlockTabStops(font: string, letterSpacing: number, engineProfile: EngineProfile, language: string | null): {
+    tabStopAdvance: number;
+    minimumTabAdvance: number;
+};
 export declare function measureAnalysis(analysis: TextAnalysis, from: number, to: number, font: string, includeSegments: boolean, letterSpacing: number, engineProfile: EngineProfile, language: string | null, overflowBreaks: boolean, paragraph: ParagraphLists | null, accurateLineEnds: boolean): (PreparedText & PreparedLineBreakData) | (PreparedText & PreparedSegments);
 //# sourceMappingURL=prepare.d.ts.map

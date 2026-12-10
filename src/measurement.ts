@@ -236,6 +236,13 @@ export type EngineProfile = {
   // of a pixel, so a tab exactly the minimum from its stop takes it (AdvanceToNextTab,
   // nsTextFrame.cpp:4298-4304). Blink and WebKit count in floats (fmodf).
   tabsInAppUnits: boolean
+  // Blink counts every tab's stops and least advance in its block container's font and letter
+  // spacing, not those of the inline text holding the tab: in Chromium 153 a tab in a 13.3px or a
+  // 32px span of a 16px Arial paragraph stops at the paragraph's multiples of eight 16px spaces,
+  // and a letter spacing on the paragraph, not on the span, widens them. A rich-inline paragraph
+  // takes that block's font from its options (RichInlineOptions' blockFont); without it, and in
+  // WebKit and Gecko, each item's own font and letter spacing count.
+  tabStopsFromBlock: boolean
   // A run of preserved spaces and tabs at the end of a pre-wrap line hangs in Blink
   // and WebKit (CSS Text 3 §4.1.2). Gecko doesn't hang a tab, so a tab counts in the
   // line's fit and width there, as spaces do not, and one that doesn't fit goes to the
@@ -1117,6 +1124,7 @@ function buildEngineProfile(): EngineProfile {
     letterSpaceTabs: engine === 'webkit',
     tabMinimumCharacter: engine === 'gecko' ? '0' : ' ',
     tabsInAppUnits: engine === 'gecko',
+    tabStopsFromBlock: engine === 'blink',
     hangTabs: engine !== 'gecko',
     zeroWidthGlueTakesLine: engine !== 'gecko',
     hidesControlCharacters: engine === 'gecko',
