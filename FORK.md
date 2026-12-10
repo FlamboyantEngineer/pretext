@@ -157,7 +157,7 @@ as one that shapes served font files, now fits it without a type assertion. Beha
 
 ### 1.0.0-fe.11
 
-Release commit: recorded after release.
+Release commit: `c8ebd74e2481632e4270ebe7ccf96421138334b8`.
 
 Tab stops in Chrome count in the block's font: `prepareRichInline(items, { blockFont, blockLetterSpacing })` takes the
 font and letter spacing of the element that holds the spans, and under Blink every pre-wrap tab of the paragraph stops
